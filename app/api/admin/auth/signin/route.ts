@@ -25,11 +25,14 @@ export async function POST(request: NextRequest) {
 
         const ip = getTrustedClientIp(request.headers);
         const ipRateCheck = ip === 'unknown'
-            ? { allowed: true, retryAfterMs: 0 }
+            ? { allowed: true, retryAfterMs: 0, available: true }
             : await checkRateLimit(`admin-signin-ip:${ip}`, 'admin-signin');
         const emailRateCheck = await checkRateLimit(`admin-signin-email:${email}`, 'admin-signin');
+        if (!ipRateCheck.available || !emailRateCheck.available) {
+            return NextResponse.json({ error: 'Sign-in service is temporarily unavailable. The rate-limit database setup needs attention.' }, { status: 503 });
+        }
         if (!ipRateCheck.allowed || !emailRateCheck.allowed) {
-            return NextResponse.json({ error: 'Too many sign-in attempts. Please wait a few minutes and try again.' }, { status: 429 });
+            return NextResponse.json({ error: 'Too many sign-in attempts. Please wait up to 10 minutes and try again.' }, { status: 429 });
         }
 
         // Validate the password without writing an authenticated session cookie.

@@ -25,6 +25,10 @@ export async function POST(request: NextRequest) {
             ? { allowed: true, retryAfterMs: 0 }
             : await checkRateLimit(`admin-reset-ip:${clientId}`, 'reset-password');
         const emailRateCheck = await checkRateLimit(`admin-reset-email:${email}`, 'reset-password');
+        if (!ipRateCheck.available || !emailRateCheck.available) {
+            console.error('Reset email request blocked because the rate-limit service is unavailable.');
+            return NextResponse.json({ error: 'The sign-in service is temporarily unavailable. Please try again later.' }, { status: 503 });
+        }
         if (!ipRateCheck.allowed || !emailRateCheck.allowed) {
             console.warn('Reset email request throttled:', {
                 ipLimitReached: !ipRateCheck.allowed,

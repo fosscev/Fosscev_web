@@ -37,11 +37,14 @@ export async function POST(request: NextRequest) {
 
         const ip = getTrustedClientIp(request.headers);
         const ipRateCheck = ip === 'unknown'
-            ? { allowed: true, retryAfterMs: 0 }
+            ? { allowed: true, retryAfterMs: 0, available: true }
             : await checkRateLimit(`admin-otp-ip:${ip}`, 'admin-verify-otp');
         const emailRateCheck = await checkRateLimit(`admin-otp-email:${email}`, 'admin-verify-otp');
+        if (!ipRateCheck.available || !emailRateCheck.available) {
+            return NextResponse.json({ error: 'Verification service is temporarily unavailable. The rate-limit database setup needs attention.' }, { status: 503 });
+        }
         if (!ipRateCheck.allowed || !emailRateCheck.allowed) {
-            return NextResponse.json({ error: 'Too many verification attempts. Request a new code later.' }, { status: 429 });
+            return NextResponse.json({ error: 'Too many verification attempts. Please wait up to 10 minutes and try again.' }, { status: 429 });
         }
 
         const response = NextResponse.json({ message: 'Signed in successfully' });

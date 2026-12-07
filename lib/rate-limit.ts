@@ -23,11 +23,11 @@ export const RATE_LIMITS: Record<string, RateLimitConfig> = {
 export async function checkRateLimit(
     identifier: string,
     action: string
-): Promise<{ allowed: boolean; retryAfterMs: number }> {
+): Promise<{ allowed: boolean; retryAfterMs: number; available: boolean }> {
     const config = RATE_LIMITS[action];
     if (!config) {
         console.error(`Unknown rate-limit action: ${action}`);
-        return { allowed: false, retryAfterMs: 60000 };
+        return { allowed: false, retryAfterMs: 60000, available: false };
     }
 
     try {
@@ -44,13 +44,13 @@ export async function checkRateLimit(
 
         if (error) {
             console.error('Rate limit RPC error; rejecting request:', error.code, error.message);
-            return { allowed: false, retryAfterMs: config.windowMs };
+            return { allowed: false, retryAfterMs: config.windowMs, available: false };
         }
 
-        return { allowed: !!data, retryAfterMs: data ? 0 : config.windowMs };
+        return { allowed: !!data, retryAfterMs: data ? 0 : config.windowMs, available: true };
     } catch (err) {
         console.error('Rate limit exception; rejecting request:', err);
-        return { allowed: false, retryAfterMs: config.windowMs };
+        return { allowed: false, retryAfterMs: config.windowMs, available: false };
     }
 }
 

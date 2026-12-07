@@ -15,8 +15,11 @@ export async function POST(request: NextRequest) {
 
         const ip = getTrustedClientIp(request.headers);
         const rateCheck = ip === 'unknown'
-            ? { allowed: true, retryAfterMs: 0 }
+            ? { allowed: true, retryAfterMs: 0, available: true }
             : await checkRateLimit(ip, 'recover-token');
+        if (!rateCheck.available) {
+            return NextResponse.json({ error: 'The sign-in service is temporarily unavailable. Please try again later.' }, { status: 503 });
+        }
         if (!rateCheck.allowed) {
             return NextResponse.json({ error: 'Too many attempts. Request a new reset link later.' }, { status: 429 });
         }
