@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
 
         const clientId = getTrustedClientIp(request.headers);
         const ipRateCheck = clientId === 'unknown'
-            ? { allowed: true, retryAfterMs: 0 }
+            ? { allowed: true, retryAfterMs: 0, available: true }
             : await checkRateLimit(`admin-reset-ip:${clientId}`, 'reset-password');
         const emailRateCheck = await checkRateLimit(`admin-reset-email:${email}`, 'reset-password');
         if (!ipRateCheck.available || !emailRateCheck.available) {
