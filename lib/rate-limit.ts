@@ -20,6 +20,36 @@ export const RATE_LIMITS: Record<string, RateLimitConfig> = {
     'vote': { windowMs: 60000, maxRequests: 60 },              // 60 per min
 };
 
+const fallbackLimits = new Map<string, { windowStartedAt: number; requestCount: number }>();
+let fallbackWarningLogged = false;
+let fallbackChecks = 0;
+
+function checkInMemoryRateLimit(
+    identifierHash: string,
+    action: string,
+    config: RateLimitConfig
+): { allowed: boolean; retryAfterMs: number; available: boolean } {
+    const now = Date.now();
+    const key = `${action}:${identifierHash}`;
+    const current = fallbackLimits.get(key);
+
+    if (!current || now - current.windowStartedAt >= config.windowMs) {
+        fallbackLimits.set(key, { windowStartedAt: now, requestCount: 1 });
+        return { allowed: true, retryAfterMs: 0, available: true };
+    }
+
+    if (current.requestCount >= config.maxRequests) {
+        return {
+            allowed: false,
+            retryAfterMs: Math.max(0, config.windowMs - (now - current.windowStartedAt)),
+            available: true,
+        };
+    }
+
+    current.requestCount += 1;
+    return { allowed: true, retryAfterMs: 0, available: true };
+}
+
 export async function checkRateLimit(
     identifier: string,
     action: string
@@ -43,14 +73,34 @@ export async function checkRateLimit(
         });
 
         if (error) {
-            console.error('Rate limit RPC error; rejecting request:', error.code, error.message);
-            return { allowed: false, retryAfterMs: config.windowMs, available: false };
+            if (!fallbackWarningLogged) {
+                console.error('Rate limit RPC unavailable; using per-instance limits:', error.code, error.message);
+                fallbackWarningLogged = true;
+            }
+            return checkInMemoryRateLimit(identifierHash, action, config);
         }
 
         return { allowed: !!data, retryAfterMs: data ? 0 : config.windowMs, available: true };
     } catch (err) {
-        console.error('Rate limit exception; rejecting request:', err);
-        return { allowed: false, retryAfterMs: config.windowMs, available: false };
+        if (!fallbackWarningLogged) {
+            console.error('Rate limit exception; using per-instance limits:', err);
+            fallbackWarningLogged = true;
+        }
+        const fallbackId = createHmac('sha256', 'process-local-rate-limit')
+            .update(identifier)
+            .digest('hex');
+        return checkInMemoryRateLimit(fallbackId, action, config);
+    } finally {
+        fallbackChecks += 1;
+        if (fallbackChecks % 257 === 0 || fallbackLimits.size > 5000) {
+            const now = Date.now();
+            for (const [key, value] of fallbackLimits) {
+                const configForAction = RATE_LIMITS[key.slice(0, key.indexOf(':'))];
+                if (!configForAction || now - value.windowStartedAt >= configForAction.windowMs) {
+                    fallbackLimits.delete(key);
+                }
+            }
+        }
     }
 }
 

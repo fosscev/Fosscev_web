@@ -17,7 +17,7 @@ export async function proxy(request: NextRequest) {
     const supabaseHost = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname;
     const csp = [
         "default-src 'self'",
-        `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}`,
+        `script-src 'self' 'nonce-${nonce}' 'sha256-fiCnvjFGO51pH+NX+M8ZPHehgAdeQMUG14r1uhqUwyk=' 'strict-dynamic'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}`,
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "img-src 'self' data: blob: https:",
         "font-src 'self' data: https://fonts.gstatic.com",
